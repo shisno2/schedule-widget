@@ -1,0 +1,265 @@
+package com.optic.schedulewidget
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.optic.schedulewidget.data.BellStatus
+import com.optic.schedulewidget.data.LessonItem
+import com.optic.schedulewidget.data.ScheduleParser
+import com.optic.schedulewidget.data.SchedulePayload
+import com.optic.schedulewidget.data.ScheduleRepository
+import com.optic.schedulewidget.data.ScheduleSyncWorker
+import com.optic.schedulewidget.widget.ScheduleWidgetProvider
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        ScheduleSyncWorker.ensureScheduled(this)
+        val repo = ScheduleRepository(this)
+
+        setContent {
+            MaterialTheme {
+                ScheduleScreen(
+                    repo = repo,
+                    onScheduleUpdated = { ScheduleWidgetProvider.updateAllWidgets(this) }
+                )
+            }
+        }
+    }
+}
+
+private val DAY_LABELS = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ScheduleScreen(
+    repo: ScheduleRepository,
+    onScheduleUpdated: () -> Unit
+) {
+    val scope = rememberCoroutineScope()
+    var payload by remember { mutableStateOf(repo.getCachedSchedule()) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
+    var apiUrlInput by remember { mutableStateOf(repo.getApiBaseUrl()) }
+    var groupInput by remember { mutableStateOf(repo.getGroup()) }
+    var selectedDay by remember { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
+
+    fun refresh() {
+        scope.launch {
+            isLoading = true
+            statusMessage = null
+            val res = withContext(Dispatchers.IO) { repo.fetchAndCacheSchedule() }
+            res.onSuccess {
+                payload = it
+                onScheduleUpdated()
+                statusMessage = "Обновлено (${it.sourceStatus})"
+            }.onFailure {
+                statusMessage = "Ошибка: ${it.message}"
+            }
+            isLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        refresh()
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Расписание") },
+                actions = {
+                    OutlinedButton(onClick = { showSettings = !showSettings }) {
+                        Text(if (showSettings) "Закрыть" else "Сервер")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = 16.dp)
+        ) {
+            if (showSettings) {
+                OutlinedTextField(
+                    value = apiUrlInput,
+                    onValueChange = { apiUrlInput = it },
+                    label = { Text("URL сервера в Германии") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = groupInput,
+                    onValueChange = { groupInput = it },
+                    label = { Text("Класс / группа") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        repo.setApiBaseUrl(apiUrlInput)
+                        repo.setGroup(groupInput)
+                        showSettings = false
+                        refresh()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Сохранить и обновить")
+                }
+                Spacer(Modifier.height(12.dp))
+            }
+
+            payload?.let { current ->
+                StatusBanner(current)
+                Spacer(Modifier.height(12.dp))
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Button(onClick = { refresh() }, enabled = !isLoading) {
+                    Text(if (isLoading) "Загрузка..." else "Обновить")
+                }
+                statusMessage?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = 12.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            ScrollableTabRow(selectedTabIndex = selectedDay - 1) {
+                DAY_LABELS.forEachIndexed { idx, label ->
+                    Tab(
+                        selected = selectedDay == idx + 1,
+                        onClick = { selectedDay = idx + 1 },
+                        text = { Text(label) }
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
+            val dayLessons = payload?.days?.get(selectedDay).orEmpty()
+            if (dayLessons.isEmpty()) {
+                Text(
+                    text = "Нет уроков на выбранный день",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(top = 16.dp)
+                )
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(dayLessons) { lesson ->
+                        LessonCard(lesson)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusBanner(payload: SchedulePayload) {
+    val status = remember(payload) { ScheduleParser.computeStatus(payload) }
+    val (title, subtitle) = when (status) {
+        is BellStatus.InLesson ->
+            "Сейчас: ${status.lesson.subject}" to "До звонка ${status.minutesLeft} мин (${status.lesson.start}–${status.lesson.end})"
+        is BellStatus.InBreak ->
+            "Перемена" to "До «${status.nextLesson.subject}» ${status.minutesToNext} мин"
+        is BellStatus.BeforeSchool ->
+            "До начала занятий ${status.minutesToFirst} мин" to "Первый урок: ${status.firstLesson.subject}"
+        BellStatus.AfterSchool ->
+            "Уроки закончились" to "На сегодня всё"
+        BellStatus.NoLessonsToday ->
+            "Сегодня выходной" to "Уроков нет"
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun LessonCard(lesson: LessonItem) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${lesson.index}. ${lesson.subject}",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                val details = listOfNotNull(
+                    lesson.teacher.takeIf { it.isNotBlank() },
+                    lesson.room.takeIf { it.isNotBlank() }?.let { "каб. $it" }
+                ).joinToString(" • ")
+                if (details.isNotBlank()) {
+                    Text(details, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            Text(
+                text = "${lesson.start}–${lesson.end}",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium
+            )
+        }
+    }
+}
