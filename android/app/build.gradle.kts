@@ -14,7 +14,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
-        buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://schedule.example.de\"")
+        buildConfigField("String", "DEFAULT_API_BASE_URL", "\"https://64.188.64.178.sslip.io:8444\"")
     }
 
     buildTypes {
