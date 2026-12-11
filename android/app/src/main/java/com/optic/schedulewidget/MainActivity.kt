@@ -5,6 +5,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,10 +15,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +28,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -37,6 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.optic.schedulewidget.data.BellStatus
+import com.optic.schedulewidget.data.ClassOption
 import com.optic.schedulewidget.data.LessonItem
 import com.optic.schedulewidget.data.ScheduleParser
 import com.optic.schedulewidget.data.SchedulePayload
@@ -67,7 +73,7 @@ class MainActivity : ComponentActivity() {
 
 private val DAY_LABELS = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun ScheduleScreen(
     repo: ScheduleRepository,
@@ -75,9 +81,11 @@ fun ScheduleScreen(
 ) {
     val scope = rememberCoroutineScope()
     var payload by remember { mutableStateOf(repo.getCachedSchedule()) }
+    var classes by remember { mutableStateOf<List<ClassOption>>(emptyList()) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var isLoading by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
+    var showClassPicker by remember { mutableStateOf(false) }
     var apiUrlInput by remember { mutableStateOf(repo.getApiBaseUrl()) }
     var groupInput by remember { mutableStateOf(repo.getGroup()) }
     var selectedDay by remember { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
@@ -89,11 +97,14 @@ fun ScheduleScreen(
             val res = withContext(Dispatchers.IO) { repo.fetchAndCacheSchedule() }
             res.onSuccess {
                 payload = it
+                groupInput = it.group
                 onScheduleUpdated()
                 statusMessage = "Обновлено (${it.sourceStatus})"
             }.onFailure {
                 statusMessage = "Ошибка: ${it.message}"
             }
+            val clsRes = withContext(Dispatchers.IO) { repo.fetchClasses() }
+            clsRes.onSuccess { classes = it }
             isLoading = false
         }
     }
@@ -102,12 +113,60 @@ fun ScheduleScreen(
         refresh()
     }
 
+    if (showClassPicker) {
+        AlertDialog(
+            onDismissRequest = { showClassPicker = false },
+            title = { Text("Выбор класса") },
+            text = {
+                if (classes.isEmpty()) {
+                    Text("Список классов ещё не загружен. Проверьте URL сервера.")
+                } else {
+                    LazyColumn(modifier = Modifier.height(320.dp)) {
+                        item {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                classes.forEach { option ->
+                                    FilterChip(
+                                        selected = option.name.equals(groupInput, ignoreCase = true),
+                                        onClick = {
+                                            groupInput = option.name
+                                            repo.setGroup(option.name)
+                                            showClassPicker = false
+                                            refresh()
+                                        },
+                                        label = { Text(option.name) }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showClassPicker = false }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Расписание") },
+                title = {
+                    val activeGroup = payload?.group ?: groupInput
+                    Text("Расписание · $activeGroup")
+                },
                 actions = {
-                    OutlinedButton(onClick = { showSettings = !showSettings }) {
+                    OutlinedButton(onClick = { showClassPicker = true }) {
+                        Text("Класс")
+                    }
+                    OutlinedButton(
+                        onClick = { showSettings = !showSettings },
+                        modifier = Modifier.padding(start = 6.dp)
+                    ) {
                         Text(if (showSettings) "Закрыть" else "Сервер")
                     }
                 }
@@ -132,7 +191,7 @@ fun ScheduleScreen(
                 OutlinedTextField(
                     value = groupInput,
                     onValueChange = { groupInput = it },
-                    label = { Text("Класс / группа") },
+                    label = { Text("Класс / группа (напр. 9а)") },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )

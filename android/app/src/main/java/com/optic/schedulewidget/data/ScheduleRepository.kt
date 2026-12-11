@@ -2,9 +2,12 @@ package com.optic.schedulewidget.data
 
 import android.content.Context
 import com.optic.schedulewidget.BuildConfig
+import org.json.JSONArray
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+
+data class ClassOption(val id: String, val name: String)
 
 class ScheduleRepository(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -29,6 +32,31 @@ class ScheduleRepository(context: Context) {
     fun getCachedSchedule(): SchedulePayload? {
         val raw = prefs.getString(KEY_CACHED_JSON, null) ?: return null
         return runCatching { ScheduleParser.fromJson(raw) }.getOrNull()
+    }
+
+    fun fetchClasses(): Result<List<ClassOption>> {
+        return runCatching {
+            val baseUrl = getApiBaseUrl()
+            val endpoint = URL("$baseUrl/api/classes")
+            val conn = (endpoint.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+            }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                error("HTTP $code from $endpoint")
+            }
+            val body = conn.inputStream.bufferedReader().use { it.readText() }
+            val arr = JSONArray(body)
+            List(arr.length()) { i ->
+                val item = arr.getJSONObject(i)
+                ClassOption(
+                    id = item.optString("id", ""),
+                    name = item.optString("name", "")
+                )
+            }
+        }
     }
 
     fun fetchAndCacheSchedule(): Result<SchedulePayload> {
