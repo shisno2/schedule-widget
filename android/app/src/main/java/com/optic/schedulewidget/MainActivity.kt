@@ -3,11 +3,13 @@ package com.optic.schedulewidget
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +19,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -75,6 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -107,6 +112,13 @@ class MainActivity : ComponentActivity() {
 }
 
 private val DAY_LABELS = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+
+private data class DayCardItem(
+    val topLabel: String,
+    val dateNumber: String,
+    val hasChanges: Boolean,
+    val lessons: List<LessonItem>
+)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -381,42 +393,93 @@ fun ScheduleScreen(
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
 
             val upcoming = payload?.upcomingDays.orEmpty()
-            val tabLabels = if (upcoming.isNotEmpty()) {
-                upcoming.mapIndexed { idx, day ->
-                    val prefix = when (idx) {
-                        0 -> "Сегодня"
-                        1 -> "Завтра"
-                        else -> day.weekdayShort
+            val dateFmt = remember { DateTimeFormatter.ofPattern("dd.MM") }
+            val dayCards = remember(payload) {
+                if (upcoming.isNotEmpty()) {
+                    upcoming.mapIndexed { idx, day ->
+                        DayCardItem(
+                            topLabel = when (idx) {
+                                0 -> "Сег"
+                                1 -> "Зав"
+                                else -> day.weekdayShort
+                            },
+                            dateNumber = day.displayDate,
+                            hasChanges = day.hasChanges,
+                            lessons = day.lessons
+                        )
                     }
-                    val mark = if (day.hasChanges) " *" else ""
-                    "$prefix ${day.displayDate}$mark"
+                } else {
+                    val today = LocalDate.now()
+                    (0 until 14).map { offset ->
+                        val d = today.plusDays(offset.toLong())
+                        val wd = d.dayOfWeek.value
+                        DayCardItem(
+                            topLabel = when (offset) {
+                                0 -> "Сег"
+                                1 -> "Зав"
+                                else -> DAY_LABELS[wd - 1]
+                            },
+                            dateNumber = d.format(dateFmt),
+                            hasChanges = false,
+                            lessons = payload?.days?.get(wd).orEmpty()
+                        )
+                    }
                 }
-            } else {
-                DAY_LABELS
             }
 
-            val safeTab = selectedTab.coerceIn(0, (tabLabels.size - 1).coerceAtLeast(0))
-            ScrollableTabRow(selectedTabIndex = safeTab) {
-                tabLabels.forEachIndexed { idx, label ->
-                    Tab(
-                        selected = safeTab == idx,
+            val safeTab = selectedTab.coerceIn(0, (dayCards.size - 1).coerceAtLeast(0))
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(vertical = 4.dp)
+            ) {
+                itemsIndexed(dayCards) { idx, card ->
+                    val isSelected = idx == safeTab
+                    Card(
                         onClick = { selectedTab = idx },
-                        text = { Text(label) }
-                    )
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (isSelected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            }
+                        ),
+                        border = if (isSelected) {
+                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                        } else {
+                            null
+                        }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = card.topLabel + if (card.hasChanges) " •" else "",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = card.dateNumber,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
 
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
 
-            val dayLessons = if (upcoming.isNotEmpty()) {
-                upcoming.getOrNull(safeTab)?.lessons.orEmpty()
-            } else {
-                val fallbackDay = (LocalDate.now().dayOfWeek.value - 1 + safeTab) % 7 + 1
-                payload?.days?.get(fallbackDay).orEmpty()
-            }
+            val dayLessons = dayCards.getOrNull(safeTab)?.lessons.orEmpty()
 
             if (dayLessons.isEmpty()) {
                 Text(

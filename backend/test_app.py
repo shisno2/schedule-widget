@@ -158,3 +158,36 @@ def test_16_upcoming_days_applies_class_exchange_cancellation_and_replacement():
     assert day0.lessons[0].is_canceled is True
     assert day0.lessons[1].subject == "Информатика"
     assert day0.lessons[1].is_changed is True
+
+
+@pytest.mark.parametrize(
+    "hour,minute",
+    [(h, m) for h in range(24) for m in (0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55)],
+)
+def test_17_norm_time_all_hours_and_5min_steps(hour, minute):
+    assert _norm_time(f"{hour}:{minute:02d}") == f"{hour:02d}:{minute:02d}"
+
+
+@pytest.mark.parametrize("horizon", list(range(1, 32)))
+def test_18_horizon_returns_exact_number_of_days(horizon):
+    res = _build_schedule_from_nika(SAMPLE_NIKA, "9а", "live", horizon_days=horizon)
+    assert len(res.upcoming_days) == horizon
+
+
+@pytest.mark.parametrize(
+    "query,expected_id",
+    [
+        ("1а", "000"),
+        ("1А", "000"),
+        ("000", "000"),
+        ("9а", "036"),
+        ("9А", "036"),
+        ("036", "036"),
+        ("11б", "044"),
+        ("11Б", "044"),
+        ("044", "044"),
+        ("default", "000"),
+    ],
+)
+def test_19_class_resolution_variants(query, expected_id):
+    assert _resolve_class_id(SAMPLE_NIKA, query) == expected_id
