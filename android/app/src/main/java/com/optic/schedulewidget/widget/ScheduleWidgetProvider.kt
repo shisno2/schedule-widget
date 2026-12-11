@@ -72,7 +72,18 @@ class ScheduleWidgetProvider : AppWidgetProvider() {
             )
             views.setOnClickPendingIntent(R.id.widget_root, openAppPending)
 
-            val payload = ScheduleRepository(context).getCachedSchedule()
+            val repo = ScheduleRepository(context)
+            if (repo.getWidgetDemoMode()) {
+                views.setTextViewText(R.id.widget_status_label, "УРОК 3 (ДЕМО)")
+                views.setTextViewText(R.id.widget_countdown, "до звонка 18 мин")
+                views.setTextViewText(R.id.widget_current_subject, "Информатика")
+                views.setTextViewText(R.id.widget_current_meta, "10:15–10:55 • каб. 108")
+                views.setTextViewText(R.id.widget_next_lesson, "Далее: Физика (11:10)")
+                appWidgetManager.updateAppWidget(appWidgetId, views)
+                return
+            }
+
+            val payload = repo.getCachedSchedule()
             if (payload == null) {
                 views.setTextViewText(R.id.widget_status_label, "НЕТ ДАННЫХ")
                 views.setTextViewText(R.id.widget_countdown, "нажмите")

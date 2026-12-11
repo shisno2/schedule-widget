@@ -14,10 +14,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -25,6 +34,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -47,9 +58,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.optic.schedulewidget.data.BellStatus
 import com.optic.schedulewidget.data.ClassOption
 import com.optic.schedulewidget.data.LessonItem
@@ -114,6 +127,7 @@ fun ScheduleScreen(
     var groupInput by remember { mutableStateOf(repo.getGroup()) }
     var showRoom by remember { mutableStateOf(repo.getShowRoom()) }
     var showTeacher by remember { mutableStateOf(repo.getShowTeacher()) }
+    var widgetDemoMode by remember { mutableStateOf(repo.getWidgetDemoMode()) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
     fun refresh() {
@@ -184,6 +198,27 @@ fun ScheduleScreen(
             title = { Text("Настройки") },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Виджет (превью)", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(6.dp))
+                    WidgetPreviewCard()
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Демо-урок на виджете", style = MaterialTheme.typography.bodyMedium)
+                        Switch(
+                            checked = widgetDemoMode,
+                            onCheckedChange = {
+                                widgetDemoMode = it
+                                repo.setWidgetDemoMode(it)
+                                onScheduleUpdated()
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
                     Text("Тема оформления", style = MaterialTheme.typography.labelLarge)
                     Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -246,7 +281,16 @@ fun ScheduleScreen(
                     Spacer(Modifier.height(14.dp))
                     HorizontalDivider()
                     Spacer(Modifier.height(10.dp))
-                    Text("О приложении", style = MaterialTheme.typography.labelLarge)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.Info,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text("О приложении", style = MaterialTheme.typography.labelLarge)
+                    }
                     Spacer(Modifier.height(4.dp))
                     Text(
                         "Версия: ${BuildConfig.VERSION_NAME} (код ${BuildConfig.VERSION_CODE})\n" +
@@ -282,17 +326,23 @@ fun ScheduleScreen(
             TopAppBar(
                 title = {
                     val activeGroup = payload?.group ?: groupInput
-                    Text("Расписание · $activeGroup")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Default.DateRange,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Расписание · $activeGroup")
+                    }
                 },
                 actions = {
                     OutlinedButton(onClick = { showClassPicker = true }) {
                         Text("Класс")
                     }
-                    OutlinedButton(
-                        onClick = { showSettings = true },
-                        modifier = Modifier.padding(start = 6.dp)
-                    ) {
-                        Text("Настройки")
+                    IconButton(onClick = { showSettings = true }) {
+                        Icon(Icons.Default.Settings, contentDescription = "Настройки")
                     }
                 }
             )
@@ -311,16 +361,22 @@ fun ScheduleScreen(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Button(onClick = { refresh() }, enabled = !isLoading) {
+                    Icon(
+                        Icons.Default.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
                     Text(if (isLoading) "Загрузка..." else "Обновить")
                 }
                 statusMessage?.let {
                     Text(
                         text = it,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(top = 12.dp)
+                        style = MaterialTheme.typography.bodySmall
                     )
                 }
             }
@@ -380,6 +436,30 @@ fun ScheduleScreen(
 }
 
 @Composable
+private fun WidgetPreviewCard() {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF161B22))
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("УРОК 3", color = Color(0xFF8AB4F8), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                Text("до звонка 18 мин", color = Color(0xFFFBBF24), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(4.dp))
+            Text("Информатика", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            Text("10:15–10:55 • каб. 108", color = Color(0xFF9CA3AF), fontSize = 12.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("Далее: Физика (11:10)", color = Color(0xFFD1D5DB), fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun StatusBanner(payload: SchedulePayload) {
     val status = remember(payload) { ScheduleParser.computeStatus(payload) }
     val (title, subtitle) = when (status) {
@@ -399,10 +479,22 @@ private fun StatusBanner(payload: SchedulePayload) {
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
     ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(4.dp))
-            Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Default.Notifications,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(26.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+            }
         }
     }
 }
@@ -426,7 +518,8 @@ private fun LessonCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 val badge = when {

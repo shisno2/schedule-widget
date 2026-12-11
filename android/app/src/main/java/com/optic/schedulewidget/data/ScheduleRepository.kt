@@ -48,6 +48,12 @@ class ScheduleRepository(context: Context) {
         prefs.edit().putBoolean(KEY_SHOW_TEACHER, show).apply()
     }
 
+    fun getWidgetDemoMode(): Boolean = prefs.getBoolean(KEY_WIDGET_DEMO, false)
+
+    fun setWidgetDemoMode(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_WIDGET_DEMO, enabled).apply()
+    }
+
     fun getCachedSchedule(): SchedulePayload? {
         val raw = prefs.getString(KEY_CACHED_JSON, null) ?: return null
         return runCatching { ScheduleParser.fromJson(raw) }.getOrNull()
@@ -107,5 +113,6 @@ class ScheduleRepository(context: Context) {
         private const val KEY_THEME_MODE = "theme_mode"
         private const val KEY_SHOW_ROOM = "show_room"
         private const val KEY_SHOW_TEACHER = "show_teacher"
+        private const val KEY_WIDGET_DEMO = "widget_demo_mode"
     }
 }
