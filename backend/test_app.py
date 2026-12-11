@@ -125,8 +125,36 @@ def test_15_schedule_endpoint_with_mocked_cache(monkeypatch):
 
     monkeypatch.setattr("app.cache.get_nika", fake_get_nika)
     client = TestClient(app)
-    resp = client.get("/api/schedule?group=1а")
+    resp = client.get("/api/schedule?group=1а&horizon=14")
     assert resp.status_code == 200
     data = resp.json()
     assert data["group"] == "1а"
     assert data["days"]["2"][0]["subject"] == "Информатика"
+    assert len(data["upcoming_days"]) == 14
+
+
+def test_16_upcoming_days_applies_class_exchange_cancellation_and_replacement():
+    from datetime import date
+    nika_with_exchange = {
+        **SAMPLE_NIKA,
+        "CLASS_EXCHANGE": {
+            "036": {
+                "14.12.2026": {
+                    "1": {"s": "F"},
+                    "3": {"s": ["010"], "t": ["002"], "r": ["010"]},
+                }
+            }
+        },
+    }
+    res = _build_schedule_from_nika(
+        nika_with_exchange,
+        "9а",
+        "live",
+        horizon_days=7,
+        start_date=date(2026, 12, 14),
+    )
+    day0 = res.upcoming_days[0]
+    assert day0.has_changes is True
+    assert day0.lessons[0].is_canceled is True
+    assert day0.lessons[1].subject == "Информатика"
+    assert day0.lessons[1].is_changed is True

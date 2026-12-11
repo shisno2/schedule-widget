@@ -1,5 +1,6 @@
 package com.optic.schedulewidget.data
 
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Duration
 import java.time.LocalDateTime
@@ -12,7 +13,18 @@ data class LessonItem(
     val teacher: String,
     val room: String,
     val start: String,
-    val end: String
+    val end: String,
+    val isChanged: Boolean = false,
+    val isCanceled: Boolean = false
+)
+
+data class UpcomingDay(
+    val date: String,
+    val displayDate: String,
+    val weekday: Int,
+    val weekdayShort: String,
+    val hasChanges: Boolean,
+    val lessons: List<LessonItem>
 )
 
 data class SchedulePayload(
@@ -20,7 +32,8 @@ data class SchedulePayload(
     val timezone: String,
     val updatedAt: String,
     val sourceStatus: String,
-    val days: Map<Int, List<LessonItem>>
+    val days: Map<Int, List<LessonItem>>,
+    val upcomingDays: List<UpcomingDay> = emptyList()
 )
 
 sealed class BellStatus {
@@ -47,41 +60,68 @@ sealed class BellStatus {
 object ScheduleParser {
     private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+    private fun parseLessonsArray(arr: JSONArray?): List<LessonItem> {
+        if (arr == null) return emptyList()
+        val list = mutableListOf<LessonItem>()
+        for (i in 0 until arr.length()) {
+            val item = arr.getJSONObject(i)
+            list.add(
+                LessonItem(
+                    index = item.optInt("index", i + 1),
+                    subject = item.optString("subject", ""),
+                    teacher = item.optString("teacher", ""),
+                    room = item.optString("room", ""),
+                    start = item.optString("start", "00:00"),
+                    end = item.optString("end", "00:00"),
+                    isChanged = item.optBoolean("is_changed", false),
+                    isCanceled = item.optBoolean("is_canceled", false)
+                )
+            )
+        }
+        return list.sortedBy { it.start }
+    }
+
     fun fromJson(raw: String): SchedulePayload {
         val obj = JSONObject(raw)
         val daysObj = obj.getJSONObject("days")
         val daysMap = mutableMapOf<Int, List<LessonItem>>()
         for (day in 1..7) {
-            val arr = daysObj.optJSONArray(day.toString())
-            val list = mutableListOf<LessonItem>()
-            if (arr != null) {
-                for (i in 0 until arr.length()) {
-                    val item = arr.getJSONObject(i)
-                    list.add(
-                        LessonItem(
-                            index = item.optInt("index", i + 1),
-                            subject = item.optString("subject", ""),
-                            teacher = item.optString("teacher", ""),
-                            room = item.optString("room", ""),
-                            start = item.optString("start", "00:00"),
-                            end = item.optString("end", "00:00")
-                        )
-                    )
-                }
-            }
-            daysMap[day] = list.sortedBy { it.start }
+            daysMap[day] = parseLessonsArray(daysObj.optJSONArray(day.toString()))
         }
+
+        val upcomingArr = obj.optJSONArray("upcoming_days")
+        val upcomingList = mutableListOf<UpcomingDay>()
+        if (upcomingArr != null) {
+            for (i in 0 until upcomingArr.length()) {
+                val u = upcomingArr.getJSONObject(i)
+                upcomingList.add(
+                    UpcomingDay(
+                        date = u.optString("date", ""),
+                        displayDate = u.optString("display_date", ""),
+                        weekday = u.optInt("weekday", 1),
+                        weekdayShort = u.optString("weekday_short", ""),
+                        hasChanges = u.optBoolean("has_changes", false),
+                        lessons = parseLessonsArray(u.optJSONArray("lessons"))
+                    )
+                )
+            }
+        }
+
         return SchedulePayload(
             group = obj.optString("group", "default"),
             timezone = obj.optString("timezone", "Europe/Moscow"),
             updatedAt = obj.optString("updated_at", ""),
             sourceStatus = obj.optString("source_status", "unknown"),
-            days = daysMap
+            days = daysMap,
+            upcomingDays = upcomingList
         )
     }
 
     fun computeStatus(payload: SchedulePayload, now: LocalDateTime = LocalDateTime.now()): BellStatus {
-        val dayLessons = payload.days[now.dayOfWeek.value].orEmpty()
+        val isoDate = now.toLocalDate().toString()
+        val matchedUpcoming = payload.upcomingDays.firstOrNull { it.date == isoDate }
+        val dayLessons = (matchedUpcoming?.lessons ?: payload.days[now.dayOfWeek.value].orEmpty())
+            .filter { !it.isCanceled }
         if (dayLessons.isEmpty()) return BellStatus.NoLessonsToday
 
         val currentTime = now.toLocalTime()

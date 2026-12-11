@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.optic.schedulewidget.data.BellStatus
 import com.optic.schedulewidget.data.ClassOption
@@ -88,7 +89,7 @@ fun ScheduleScreen(
     var showClassPicker by remember { mutableStateOf(false) }
     var apiUrlInput by remember { mutableStateOf(repo.getApiBaseUrl()) }
     var groupInput by remember { mutableStateOf(repo.getGroup()) }
-    var selectedDay by remember { mutableIntStateOf(LocalDate.now().dayOfWeek.value) }
+    var selectedTab by remember { mutableIntStateOf(0) }
 
     fun refresh() {
         scope.launch {
@@ -233,11 +234,27 @@ fun ScheduleScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            ScrollableTabRow(selectedTabIndex = selectedDay - 1) {
-                DAY_LABELS.forEachIndexed { idx, label ->
+            val upcoming = payload?.upcomingDays.orEmpty()
+            val tabLabels = if (upcoming.isNotEmpty()) {
+                upcoming.mapIndexed { idx, day ->
+                    val prefix = when (idx) {
+                        0 -> "Сегодня"
+                        1 -> "Завтра"
+                        else -> day.weekdayShort
+                    }
+                    val mark = if (day.hasChanges) " *" else ""
+                    "$prefix ${day.displayDate}$mark"
+                }
+            } else {
+                DAY_LABELS
+            }
+
+            val safeTab = selectedTab.coerceIn(0, (tabLabels.size - 1).coerceAtLeast(0))
+            ScrollableTabRow(selectedTabIndex = safeTab) {
+                tabLabels.forEachIndexed { idx, label ->
                     Tab(
-                        selected = selectedDay == idx + 1,
-                        onClick = { selectedDay = idx + 1 },
+                        selected = safeTab == idx,
+                        onClick = { selectedTab = idx },
                         text = { Text(label) }
                     )
                 }
@@ -245,7 +262,13 @@ fun ScheduleScreen(
 
             Spacer(Modifier.height(8.dp))
 
-            val dayLessons = payload?.days?.get(selectedDay).orEmpty()
+            val dayLessons = if (upcoming.isNotEmpty()) {
+                upcoming.getOrNull(safeTab)?.lessons.orEmpty()
+            } else {
+                val fallbackDay = (LocalDate.now().dayOfWeek.value - 1 + safeTab) % 7 + 1
+                payload?.days?.get(fallbackDay).orEmpty()
+            }
+
             if (dayLessons.isEmpty()) {
                 Text(
                     text = "Нет уроков на выбранный день",
@@ -293,7 +316,15 @@ private fun StatusBanner(payload: SchedulePayload) {
 
 @Composable
 private fun LessonCard(lesson: LessonItem) {
-    Card(modifier = Modifier.fillMaxWidth()) {
+    val containerColor = when {
+        lesson.isCanceled -> MaterialTheme.colorScheme.errorContainer
+        lesson.isChanged -> MaterialTheme.colorScheme.tertiaryContainer
+        else -> MaterialTheme.colorScheme.surfaceVariant
+    }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -301,10 +332,16 @@ private fun LessonCard(lesson: LessonItem) {
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                val badge = when {
+                    lesson.isCanceled -> " (отменён)"
+                    lesson.isChanged -> " (замена)"
+                    else -> ""
+                }
                 Text(
-                    text = "${lesson.index}. ${lesson.subject}",
+                    text = "${lesson.index}. ${lesson.subject}$badge",
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
+                    textDecoration = if (lesson.isCanceled) TextDecoration.LineThrough else TextDecoration.None
                 )
                 val details = listOfNotNull(
                     lesson.teacher.takeIf { it.isNotBlank() },
