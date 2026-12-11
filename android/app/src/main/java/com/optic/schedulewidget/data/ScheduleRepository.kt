@@ -29,6 +29,25 @@ class ScheduleRepository(context: Context) {
         prefs.edit().putString(KEY_GROUP, group.trim().ifBlank { "default" }).apply()
     }
 
+    fun getThemeMode(): String =
+        prefs.getString(KEY_THEME_MODE, "system") ?: "system"
+
+    fun setThemeMode(mode: String) {
+        prefs.edit().putString(KEY_THEME_MODE, mode).apply()
+    }
+
+    fun getShowRoom(): Boolean = prefs.getBoolean(KEY_SHOW_ROOM, true)
+
+    fun setShowRoom(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_ROOM, show).apply()
+    }
+
+    fun getShowTeacher(): Boolean = prefs.getBoolean(KEY_SHOW_TEACHER, true)
+
+    fun setShowTeacher(show: Boolean) {
+        prefs.edit().putBoolean(KEY_SHOW_TEACHER, show).apply()
+    }
+
     fun getCachedSchedule(): SchedulePayload? {
         val raw = prefs.getString(KEY_CACHED_JSON, null) ?: return null
         return runCatching { ScheduleParser.fromJson(raw) }.getOrNull()
@@ -85,5 +104,8 @@ class ScheduleRepository(context: Context) {
         private const val KEY_API_URL = "api_base_url"
         private const val KEY_GROUP = "schedule_group"
         private const val KEY_CACHED_JSON = "cached_schedule_json"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_SHOW_ROOM = "show_room"
+        private const val KEY_SHOW_TEACHER = "show_teacher"
     }
 }

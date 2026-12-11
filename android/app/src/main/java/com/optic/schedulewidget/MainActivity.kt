@@ -3,6 +3,7 @@ package com.optic.schedulewidget
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,21 +16,27 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.ScrollableTabRow
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,6 +45,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -62,9 +70,22 @@ class MainActivity : ComponentActivity() {
         val repo = ScheduleRepository(this)
 
         setContent {
-            MaterialTheme {
+            var themeMode by remember { mutableStateOf(repo.getThemeMode()) }
+            val useDark = when (themeMode) {
+                "dark" -> true
+                "light" -> false
+                else -> isSystemInDarkTheme()
+            }
+            MaterialTheme(
+                colorScheme = if (useDark) darkColorScheme() else lightColorScheme()
+            ) {
                 ScheduleScreen(
                     repo = repo,
+                    themeMode = themeMode,
+                    onThemeChange = {
+                        themeMode = it
+                        repo.setThemeMode(it)
+                    },
                     onScheduleUpdated = { ScheduleWidgetProvider.updateAllWidgets(this) }
                 )
             }
@@ -78,6 +99,8 @@ private val DAY_LABELS = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", 
 @Composable
 fun ScheduleScreen(
     repo: ScheduleRepository,
+    themeMode: String,
+    onThemeChange: (String) -> Unit,
     onScheduleUpdated: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -89,6 +112,8 @@ fun ScheduleScreen(
     var showClassPicker by remember { mutableStateOf(false) }
     var apiUrlInput by remember { mutableStateOf(repo.getApiBaseUrl()) }
     var groupInput by remember { mutableStateOf(repo.getGroup()) }
+    var showRoom by remember { mutableStateOf(repo.getShowRoom()) }
+    var showTeacher by remember { mutableStateOf(repo.getShowTeacher()) }
     var selectedTab by remember { mutableIntStateOf(0) }
 
     fun refresh() {
@@ -153,6 +178,105 @@ fun ScheduleScreen(
         )
     }
 
+    if (showSettings) {
+        AlertDialog(
+            onDismissRequest = { showSettings = false },
+            title = { Text("Настройки") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Text("Тема оформления", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("system" to "Авто", "dark" to "Тёмная", "light" to "Светлая").forEach { (key, label) ->
+                            FilterChip(
+                                selected = themeMode == key,
+                                onClick = { onThemeChange(key) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Показывать кабинет")
+                        Switch(
+                            checked = showRoom,
+                            onCheckedChange = {
+                                showRoom = it
+                                repo.setShowRoom(it)
+                            }
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Показывать учителя")
+                        Switch(
+                            checked = showTeacher,
+                            onCheckedChange = {
+                                showTeacher = it
+                                repo.setShowTeacher(it)
+                            }
+                        )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedTextField(
+                        value = apiUrlInput,
+                        onValueChange = { apiUrlInput = it },
+                        label = { Text("URL сервера") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = groupInput,
+                        onValueChange = { groupInput = it },
+                        label = { Text("Класс / группа (напр. 9а)") },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true
+                    )
+
+                    Spacer(Modifier.height(14.dp))
+                    HorizontalDivider()
+                    Spacer(Modifier.height(10.dp))
+                    Text("О приложении", style = MaterialTheme.typography.labelLarge)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Версия: ${BuildConfig.VERSION_NAME} (код ${BuildConfig.VERSION_CODE})\n" +
+                            "Разработчик: Kai Workshop • OPTIC\n" +
+                            "Источник: raspisanie.nikasoft.ru\n" +
+                            "Синхронизация: каждые 15 мин",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        repo.setApiBaseUrl(apiUrlInput)
+                        repo.setGroup(groupInput)
+                        showSettings = false
+                        refresh()
+                    }
+                ) {
+                    Text("Сохранить")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showSettings = false }) {
+                    Text("Закрыть")
+                }
+            }
+        )
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -165,10 +289,10 @@ fun ScheduleScreen(
                         Text("Класс")
                     }
                     OutlinedButton(
-                        onClick = { showSettings = !showSettings },
+                        onClick = { showSettings = true },
                         modifier = Modifier.padding(start = 6.dp)
                     ) {
-                        Text(if (showSettings) "Закрыть" else "Сервер")
+                        Text("Настройки")
                     }
                 }
             )
@@ -180,37 +304,6 @@ fun ScheduleScreen(
                 .padding(padding)
                 .padding(horizontal = 16.dp)
         ) {
-            if (showSettings) {
-                OutlinedTextField(
-                    value = apiUrlInput,
-                    onValueChange = { apiUrlInput = it },
-                    label = { Text("URL сервера в Германии") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = groupInput,
-                    onValueChange = { groupInput = it },
-                    label = { Text("Класс / группа (напр. 9а)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = {
-                        repo.setApiBaseUrl(apiUrlInput)
-                        repo.setGroup(groupInput)
-                        showSettings = false
-                        refresh()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text("Сохранить и обновить")
-                }
-                Spacer(Modifier.height(12.dp))
-            }
-
             payload?.let { current ->
                 StatusBanner(current)
                 Spacer(Modifier.height(12.dp))
@@ -278,7 +371,7 @@ fun ScheduleScreen(
             } else {
                 LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(dayLessons) { lesson ->
-                        LessonCard(lesson)
+                        LessonCard(lesson, showRoom = showRoom, showTeacher = showTeacher)
                     }
                 }
             }
@@ -315,7 +408,11 @@ private fun StatusBanner(payload: SchedulePayload) {
 }
 
 @Composable
-private fun LessonCard(lesson: LessonItem) {
+private fun LessonCard(
+    lesson: LessonItem,
+    showRoom: Boolean,
+    showTeacher: Boolean
+) {
     val containerColor = when {
         lesson.isCanceled -> MaterialTheme.colorScheme.errorContainer
         lesson.isChanged -> MaterialTheme.colorScheme.tertiaryContainer
@@ -344,8 +441,8 @@ private fun LessonCard(lesson: LessonItem) {
                     textDecoration = if (lesson.isCanceled) TextDecoration.LineThrough else TextDecoration.None
                 )
                 val details = listOfNotNull(
-                    lesson.teacher.takeIf { it.isNotBlank() },
-                    lesson.room.takeIf { it.isNotBlank() }?.let { "каб. $it" }
+                    lesson.teacher.takeIf { showTeacher && it.isNotBlank() },
+                    lesson.room.takeIf { showRoom && it.isNotBlank() }?.let { "каб. $it" }
                 ).joinToString(" • ")
                 if (details.isNotBlank()) {
                     Text(details, style = MaterialTheme.typography.bodySmall)

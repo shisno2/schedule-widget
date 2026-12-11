@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer calendar card -->
+    <path
+        android:fillColor="#1E293B"
+        android:pathData="M26,28h56c4.4,0 8,3.6 8,8v42c0,4.4 -3.6,8 -8,8H26c-4.4,0 -8,-3.6 -8,-8V36c0,-4.4 3.6,-8 8,-8z" />
+    <!-- Top header bar -->
+    <path
+        android:fillColor="#3B82F6"
+        android:pathData="M26,28h56c4.4,0 8,3.6 8,8v10H18V36c0,-4.4 3.6,-8 8,-8z" />
+    <!-- Calendar rings -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M36,22h6v12h-6zM66,22h6v12h-6z" />
+    <!-- Clock circle -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M54,48a16,16 0 1,0 0,32a16,16 0 1,0 0,-32z" />
+    <!-- Clock ring -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M54,46c-9.9,0 -18,8.1 -18,18s8.1,18 18,18s18,-8.1 18,-18S63.9,46 54,46zM54,78c-7.7,0 -14,-6.3 -14,-14s6.3,-14 14,-14s14,6.3 14,14S61.7,78 54,78z" />
+    <!-- Clock hands -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M52.5,54h3v10.5l7,4.2l-1.5,2.5l-8.5,-5.2z" />
+</vector>
